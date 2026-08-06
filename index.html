@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sync Spin Wheel</title>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <style>
+        body {
+            background-color: #e2e6eb;
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 90vh;
+            margin: 0;
+        }
+
+        /* --- Password Wall Styles --- */
+        #passwordWall {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #1a202c;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999; 
+        }
+        .password-box {
+            background: white;
+            padding: 30px 40px;
+            border-radius: 12px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        .password-box h2 {
+            margin-top: 0;
+            color: #333;
+            margin-bottom: 20px;
+        }
+        .password-box input {
+            padding: 12px;
+            font-size: 16px;
+            width: 220px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            margin-bottom: 15px;
+            display: block;
+            margin-left: auto;
+            margin-right: auto;
+            text-align: center;
+        }
+        .password-box button {
+            padding: 12px 25px;
+            background: #2196F3;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            width: 100%;
+        }
+        .password-box button:hover {
+            background: #1976D2;
+        }
+        #passwordError {
+            color: #FF3B5C;
+            margin-top: 15px;
+            font-size: 14px;
+            font-weight: bold;
+            display: none;
+        }
+
+        /* --- Main App Styles --- */
+        .top-bar {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            background: rgba(255, 255, 255, 0.7);
+            padding: 10px 15px;
+            border-radius: 8px;
+            font-size: 12px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        .top-bar div { margin-bottom: 5px; }
+        .top-bar input {
+            padding: 4px;
+            font-size: 12px;
+            width: 100px;
+            border: 1px solid #ccc;
+            border-radius: 3px;
+        }
+        .top-bar button {
+            padding: 4px 8px;
+            background: #2196F3;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+
+        .wheel-container {
+            position: relative;
+            width: 400px;
+            height: 400px;
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            box-shadow: 0 0 15px rgba(0,0,0,0.15);
+            cursor: pointer;
+        }
+        .pointer {
+            position: absolute;
+            top: 50%;
+            right: -22px;
+            transform: translateY(-50%);
+            width: 0;
+            height: 0;
+            border-top: 15px solid transparent;
+            border-bottom: 15px solid transparent;
+            border-right: 28px solid #1a202c;
+            z-index: 10;
+        }
+        .spin-button {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 76px;
+            height: 76px;
+            background: #e6e6e6;
+            border-radius: 50%;
+            border: 3px solid #ccc;
+            box-shadow: 0 4px 5px rgba(0,0,0,0.2);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: 900;
+            font-size: 18px;
+            color: #111;
+            cursor: pointer;
+            z-index: 5;
+            user-select: none;
+        }
+        .spin-button:active {
+            box-shadow: inset 0 3px 5px rgba(0,0,0,0.2);
+        }
+
+        /* --- Winner Popup Styles --- */
+        .winner-popup {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.85);
+            color: #ffffff;
+            padding: 20px 30px;
+            border-radius: 12px;
+            font-size: 30px;
+            font-weight: bold;
+            text-align: center;
+            z-index: 20; 
+            display: none; 
+            pointer-events: none; 
+            box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+            max-width: 80%;
+            word-wrap: break-word;
+        }
+
+        .input-section {
+            margin-top: 30px;
+            display: flex;
+            gap: 10px;
+        }
+        .input-section input {
+            padding: 12px 15px;
+            border: 1px solid #c2c2c2;
+            border-radius: 6px;
+            width: 250px;
+            font-size: 15px;
+            outline: none;
+            background: white;
+        }
+        .input-section button {
+            padding: 12px 22px;
+            background: #0d8b58;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Password Wall Overlay -->
+    <div id="passwordWall">
+        <div class="password-box">
+            <h2>Enter Password</h2>
+            <input type="password" id="wallInput" placeholder="Password...">
+            <button onclick="checkPassword()">Unlock</button>
+            <div id="passwordError">Incorrect password.</div>
+        </div>
+    </div>
+
+    <!-- Connection UI -->
+    <div class="top-bar">
+        <div>ID: <strong id="myId">...</strong></div>
+        <div>
+            <input type="text" id="friendId" placeholder="Friend's ID">
+            <button onclick="connectToFriend()">Connect</button>
+        </div>
+        <div id="status" style="font-weight:bold; color:#666;">🔴 Not connected</div>
+    </div>
+
+    <!-- Main Wheel UI -->
+    <div class="wheel-container">
+        <canvas id="wheelCanvas" width="400" height="400"></canvas>
+        <div class="spin-button" onclick="startSpin()">SPIN</div>
+        <div class="pointer"></div>
+        
+        <!-- Winner Display Box -->
+        <div id="winnerDisplay" class="winner-popup"></div>
+    </div>
+
+    <!-- Input Section -->
+    <div class="input-section">
+        <input type="text" id="optionInput" placeholder="Type a name or option...">
+        <button onclick="addOption()">Add</button>
+    </div>
+
+    <script>
+        // --- Single Password Login Check ---
+        if (localStorage.getItem('spinwheel_unlocked') === 'true') {
+            document.getElementById('passwordWall').style.display = 'none';
+        }
+
+        function checkPassword() {
+            const input = document.getElementById('wallInput').value;
+            if (input === 'rebel1819forever') {
+                localStorage.setItem('spinwheel_unlocked', 'true');
+                document.getElementById('passwordWall').style.display = 'none';
+            } else {
+                const errorText = document.getElementById('passwordError');
+                errorText.style.display = 'block';
+                document.getElementById('wallInput').value = ''; 
+            }
+        }
+
+        document.getElementById('wallInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') checkPassword();
+        });
+
+        // --- Persistent Local Options Storage ---
+        let options = JSON.parse(localStorage.getItem('spinwheel_options')) || [];
+
+        function saveOptionsLocally() {
+            localStorage.setItem('spinwheel_options', JSON.stringify(options));
+        }
+
+        // --- Wheel Logic ---
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let currentRotation = 0; 
+        const colors = ['#FF3B5C', '#FFA500', '#4CAF50', '#2196F3', '#9C27B0', '#FFEB3B'];
+        let isSpinning = false;
+        let winningIndex = null;
+        let isShining = false;
+
+        function drawWheel() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const radius = centerX - 10;
+
+            if (options.length === 0) {
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, radius, 0, 2 * Math.PI);
+                ctx.fillStyle = '#dcdcdc'; 
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+                return;
+            }
+
+            const sliceAngle = (Math.PI * 2) / options.length;
+
+            for (let i = 0; i < options.length; i++) {
+                const startAngle = currentRotation + i * sliceAngle;
+                const endAngle = startAngle + sliceAngle;
+
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+                ctx.closePath();
+
+                if (isShining && i === winningIndex) {
+                    ctx.fillStyle = '#FFFFFF'; 
+                } else {
+                    ctx.fillStyle = colors[i % colors.length];
+                }
+
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.rotate(startAngle + sliceAngle / 2);
+                ctx.textAlign = 'right';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = (isShining && i === winningIndex) ? '#000000' : '#ffffff';
+                ctx.font = 'bold 22px Arial';
+                ctx.shadowColor = 'rgba(0,0,0,0.4)';
+                ctx.shadowBlur = 4;
+                ctx.fillText(options[i], radius - 35, 0);
+                ctx.restore();
+            }
+        }
+
+        function addOption() {
+            const input = document.getElementById('optionInput');
+            const val = input.value.trim();
+            if (val) {
+                options.push(val);
+                input.value = '';
+                saveOptionsLocally();
+                syncAndRedraw();
+            }
+        }
+
+        document.getElementById('optionInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') addOption();
+        });
+
+        canvas.addEventListener('click', function(e) {
+            if (isSpinning || options.length === 0) return;
+
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const radius = centerX - 10;
+
+            const distance = Math.sqrt(Math.pow(x - centerX, 2) + Math.pow(y - centerY, 2));
+            if (distance > radius || distance < 40) return; 
+
+            let clickAngle = Math.atan2(y - centerY, x - centerX);
+            if (clickAngle < 0) clickAngle += 2 * Math.PI;
+
+            let adjustedAngle = (clickAngle - currentRotation) % (Math.PI * 2);
+            if (adjustedAngle < 0) adjustedAngle += Math.PI * 2;
+
+            const sliceAngle = (Math.PI * 2) / options.length;
+            const clickedIndex = Math.floor(adjustedAngle / sliceAngle);
+
+            const currentName = options[clickedIndex];
+            const newName = prompt(`Editing: ${currentName}\n\nType a new name, or clear the box completely and press OK to delete it.`, currentName);
+
+            if (newName !== null) {
+                if (newName.trim() === "") {
+                    options.splice(clickedIndex, 1);
+                } else {
+                    options[clickedIndex] = newName.trim();
+                }
+                saveOptionsLocally();
+                syncAndRedraw();
+            }
+        });
+
+        function syncAndRedraw() {
+            drawWheel();
+            if (conn && conn.open) conn.send({ type: 'SYNC_OPTIONS', options: options });
+        }
+
+        function startSpin() {
+            if (isSpinning || options.length === 0) return;
+            const extraSpins = (Math.floor(Math.random() * 4) + 5) * Math.PI * 2;
+            const randomAngle = Math.random() * Math.PI * 2;
+            const targetRotation = currentRotation + extraSpins + randomAngle;
+
+            executeSpin(targetRotation);
+            if (conn && conn.open) conn.send({ type: 'SPIN', targetRotation: targetRotation });
+        }
+
+        function executeSpin(target) {
+            isSpinning = true;
+            isShining = false;
+            const start = currentRotation;
+            const duration = 3500; 
+            let startTime = null;
+            
+            document.getElementById('winnerDisplay').style.display = 'none';
+
+            function animate(time) {
+                if (!startTime) startTime = time;
+                const elapsed = time - startTime;
+                
+                const t = elapsed / duration;
+                const easeOut = 1 - Math.pow(1 - t, 3);
+
+                currentRotation = start + (target - start) * easeOut;
+                drawWheel();
+
+                if (elapsed < duration) {
+                    requestAnimationFrame(animate);
+                } else {
+                    currentRotation = target;
+                    isSpinning = false;
+                    
+                    const sliceAngle = (Math.PI * 2) / options.length;
+                    const normalizedRotation = (currentRotation % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+                    const pointerAngle = (2 * Math.PI - normalizedRotation) % (Math.PI * 2);
+                    winningIndex = Math.floor(pointerAngle / sliceAngle) % options.length;
+
+                    const winnerPopup = document.getElementById('winnerDisplay');
+                    winnerPopup.innerText = options[winningIndex];
+                    winnerPopup.style.display = 'block';
+
+                    isShining = true;
+                    drawWheel();
+                    
+                    setTimeout(() => {
+                        isShining = false;
+                        winnerPopup.style.display = 'none';
+                        drawWheel();
+                    }, 2000);
+                }
+            }
+            requestAnimationFrame(animate);
+        }
+
+        drawWheel();
+
+        // --- Real-Time PeerJS Syncing ---
+        const peer = new Peer();
+        let conn = null;
+
+        peer.on('open', (id) => {
+            document.getElementById('myId').innerText = id;
+        });
+
+        peer.on('connection', (connection) => {
+            conn = connection;
+            setupConnection();
+        });
+
+        function connectToFriend() {
+            const friendId = document.getElementById('friendId').value.trim();
+            if (!friendId) return alert("Please enter your friend's ID first.");
+            conn = peer.connect(friendId);
+            setupConnection();
+        }
+
+        function setupConnection() {
+            conn.on('open', () => {
+                const status = document.getElementById('status');
+                status.innerText = "🟢 Linked!";
+                status.style.color = "#00A86B";
+                conn.send({ type: 'SYNC_OPTIONS', options: options });
+            });
+
+            conn.on('data', (data) => {
+                if (data.type === 'SPIN') {
+                    executeSpin(data.targetRotation);
+                } else if (data.type === 'SYNC_OPTIONS') {
+                    options = data.options;
+                    saveOptionsLocally();
+                    drawWheel();
+                }
+            });
+        }
+    </script>
+</body>
+</html>
